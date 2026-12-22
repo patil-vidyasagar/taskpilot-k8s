@@ -38,7 +38,7 @@ Browser ──► ingress-nginx (port 80)
                                   └──► Kubernetes API (metrics-server, HPA status)
 ```
 
-Full Mermaid diagram in [`docs/architecture.md`](docs/architecture.md).
+Full Mermaid diagram in [`architecture.md`](architecture.md).
 
 ## Repo layout
 
