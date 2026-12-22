@@ -1,0 +1,10 @@
+@'
+.vagrant/
+*.tar.gz
+*.log
+private_key
+*.pem
+.DS_Store
+Thumbs.db
+taskpilot-bundle*.tar.gz
+'@ | Set-Content -Path .\.gitignore -Encoding ASCII

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>TaskPilot — Live Demo</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0b1220;color:#e2e8f0;margin:0;padding:18px;display:flex;flex-direction:column}
+h1{color:#38bdf8;margin:0 0 4px 0;font-size:24px;text-align:center}
+.subtitle{text-align:center;color:#94a3b8;font-size:12px;margin-bottom:14px}
+.main{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:16px;min-height:0}
+.col{display:flex;flex-direction:column;min-height:0;gap:14px}
+.panel{background:#111c32;border:1px solid #243553;border-radius:10px;padding:14px}
+.panel h3{color:#38bdf8;margin:0 0 10px 0;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.banner{padding:12px 14px;border-radius:8px;font-size:13px;font-weight:600;border:1px solid #243553;background:#111c32}
+.banner.idle{border-color:#10b981;color:#34d399}
+.banner.up{border-color:#f59e0b;color:#fbbf24;background:#2a1f08}
+.banner.down{border-color:#38bdf8;color:#7dd3fc;background:#082033}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.metric{background:#0b1220;padding:8px;border-radius:6px;text-align:center;border:1px solid #1e2d47}
+.label{color:#94a3b8;font-size:10px;text-transform:uppercase}
+.value{color:#38bdf8;font-size:18px;font-weight:700;margin-top:2px}
+.pod-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;min-height:70px}
+.pod-box{background:#0b1220;border:1px solid #334155;border-radius:6px;padding:6px 8px;min-width:120px;font-size:10px;transition:all .25s}
+.pod-box.healthy{border-color:#10b981}
+.pod-box.busy{border-color:#f59e0b;background:#2a1f08}
+.pod-box.canary{border-color:#a855f7;background:#1e1033;box-shadow:0 0 8px rgba(168,85,247,.35)}
+.pod-box.new{border-color:#10b981;box-shadow:0 0 12px rgba(16,185,129,.6);animation:pulse-green 1s ease-in-out 4}
+.pod-box.dying{border-color:#dc2626;background:#2d0d0d;opacity:0;animation:fade-red 2.5s forwards}
+.pod-name{font-family:monospace;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pod-cpu{color:#38bdf8;font-weight:700;font-size:12px;margin-top:2px}
+.pod-ver{display:inline-block;font-size:9px;padding:1px 5px;border-radius:3px;background:#1e3a5f;color:#7dd3fc;margin-left:4px}
+@keyframes pulse-green{0%,100%{box-shadow:0 0 0 rgba(16,185,129,0)}50%{box-shadow:0 0 16px rgba(16,185,129,.9)}}
+@keyframes fade-red{0%{opacity:1;border-color:#dc2626;background:#2d0d0d}70%{opacity:.9;background:#2d0d0d}100%{opacity:0;background:#2d0d0d}}
+.input-row{display:flex;gap:8px}
+input{flex:1;padding:10px;background:#0b1220;border:2px solid #243553;border-radius:6px;color:white;font-size:13px;outline:none}
+input:focus{border-color:#38bdf8}
+button{padding:10px 14px;background:#0ea5e9;border:none;border-radius:6px;color:white;font-weight:700;cursor:pointer;font-size:12px}
+button:hover{background:#38bdf8}button:disabled{opacity:.45;cursor:not-allowed}
+button.danger{background:#dc2626}button.danger:hover{background:#ef4444}
+button.stop{background:#64748b}button.stop:hover{background:#94a3b8}
+button.green{background:#059669}button.green:hover{background:#10b981}
+.task-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:4px;min-height:0}
+.task{background:#0b1220;border:1px solid #243553;padding:10px 12px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+.task-pod{font-size:10px;color:#94a3b8;font-family:monospace;background:#111c32;padding:2px 6px;border-radius:3px}
+.task-list::-webkit-scrollbar,.log::-webkit-scrollbar{width:8px}
+.task-list::-webkit-scrollbar-thumb,.log::-webkit-scrollbar-thumb{background:#334155;border-radius:4px}
+.log{flex:1;overflow-y:auto;background:#0b1220;border-radius:6px;padding:10px;font-family:monospace;font-size:11px;line-height:1.55;min-height:0}
+.log-entry{margin-bottom:3px;word-wrap:break-word}
+.log-time{color:#475569;margin-right:6px}
+.log-info{color:#94a3b8}.log-ok{color:#34d399}.log-warn{color:#fbbf24}.log-err{color:#ef4444}.log-new{color:#34d399;font-weight:600}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.hint{color:#64748b;font-size:10px;margin-top:6px;line-height:1.5}
+.flow{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;font-size:10px;color:#cbd5e1}
+.flow-box{background:#0b1220;border:1px solid #243553;padding:5px 8px;border-radius:5px}
+.arrow{color:#38bdf8}
+.live-dot{display:inline-block;width:7px;height:7px;background:#10b981;border-radius:50%;margin-right:5px;animation:pulse-dot 2s infinite}
+@keyframes pulse-dot{50%{opacity:.35}}
+.db-box{background:#0b1220;border:1px solid #10b981;border-radius:6px;padding:8px 10px;font-size:11px;color:#34d399;margin-top:8px}
+@media(max-width:800px){.main{grid-template-columns:1fr}}
+</style></head><body>
+<h1>TaskPilot</h1>
+<div class="subtitle"><span class="live-dot"></span>Live updates every 1s — synced with event log · <span id="ver-badge"></span></div>
+
+<div class="main">
+  <div class="col">
+    <div class="panel">
+      <h3>Add a Task</h3>
+      <div class="input-row">
+        <input id="task-input" placeholder="e.g., Buy groceries..." autofocus>
+        <button id="add-btn">Add</button>
+        <button id="clear-btn" class="stop">Clear All</button>
+      </div>
+    </div>
+    <div class="panel" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <h3>Tasks <span id="task-count" style="color:#64748b;font-weight:400"></span></h3>
+      <div class="task-list" id="tasks"></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="banner idle" id="banner">🟢 Checking cluster state…</div>
+    <div class="panel">
+      <h3>Live Cluster State</h3>
+      <div class="grid">
+        <div class="metric"><div class="label">Servers</div><div class="value" id="m-pods">—</div></div>
+        <div class="metric"><div class="label">Avg CPU</div><div class="value" id="m-cpu">—</div></div>
+        <div class="metric"><div class="label">Avg Mem</div><div class="value" id="m-mem">—</div></div>
+        <div class="metric"><div class="label">Scale Target</div><div class="value" id="m-target">—</div></div>
+      </div>
+      <div class="flow" style="margin-top:10px">
+        <div class="flow-box">🌐 Browser</div><div class="arrow">→</div>
+        <div class="flow-box">🚪 Ingress</div><div class="arrow">→</div>
+        <div class="flow-box">⚙️ API Pods</div><div class="arrow">→</div>
+        <div class="flow-box">🗄️ Postgres</div>
+      </div>
+      <div class="pod-grid" id="pods"></div>
+      <div class="actions" style="margin-top:10px">
+        <button id="deploy-btn" class="green">🚀 Deploy v7 (rolling)</button>
+        <button id="rollback-btn" class="stop">↩️ Rollback to v6</button>
+      </div>
+      <div class="hint">Rolling update: maxSurge 1, maxUnavailable 0. Watch pods replace one by one with zero failed requests.</div>
+      <div class="db-box">🗄️ Postgres — all tasks stored here, survives pod restarts</div>
+      <h3 style="margin-top:16px">Progressive Delivery (Canary)</h3>
+      <div class="actions">
+        <button id="canary-start-btn" style="flex:1">🕊️ Start Canary v7 (10%)</button>
+        <button id="canary-weight-btn" style="flex:1" disabled>📈 Bump to 20%</button>
+        <button id="canary-abort-btn" class="stop" style="flex:1" disabled>🛑 Abort Canary</button>
+        <button id="canary-promote-btn" class="green" style="flex:1" disabled>✅ Promote v7</button>
+      </div>
+      <div class="hint" id="canary-hint">Canary sends 10% → 20% of /api traffic to a v7 pod while stable stays on v6. Promote rolls main deployment to v7, then removes the canary.</div>
+    </div>
+    <div class="panel" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <h3>Live Event Log <span style="color:#64748b;font-weight:400;font-size:10px">(ms precision)</span></h3>
+      <div class="log" id="log"></div>
+      <div class="actions" style="margin-top:10px">
+        <button id="start-btn" style="flex:1">🔥 Start Traffic Spike</button>
+        <button id="stop-btn" class="stop" style="flex:1" disabled>⏹ Stop Traffic</button>
+        <button id="kill-btn" class="danger" style="flex:1">💥 Kill One Pod</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function ts(){const d=new Date();return d.toLocaleTimeString()+'.'+String(d.getMilliseconds()).padStart(3,'0')}
+async function fetchJson(url,opts={},timeoutMs=2500){
+  const ctrl=new AbortController(); const id=setTimeout(()=>ctrl.abort(),timeoutMs);
+  try{const r=await fetch(url,{...opts,signal:ctrl.signal,cache:'no-store'});clearTimeout(id);
+    const t=await r.text();try{return JSON.parse(t)}catch(e){return {error:'HTTP '+r.status}}
+  }catch(e){clearTimeout(id);return {error:e.name==='AbortError'?'timeout':e.message}}
+}
+let lastPods=new Set(),lastHpa=null,currentPods=[],currentMetrics=null;
+const dyingPods=new Map(),newPods=new Set(),liveHits={};
+let polling=false,loadingTasks=false,pendingPoll=null;
+let spikeRunning=false,spikeSeenPods=new Set(),spikeReqCount=0,spikeSummaryTimer=null;
+let rolling=false, rollingTarget=null, rollHealth={ok:0,err:0}, rollHealthTimer=null, rollSummaryTimer=null, rollStart=0;
+
+function log(msg,cls='log-info'){
+  const el=$('log');const d=document.createElement('div');d.className='log-entry';
+  d.innerHTML=`<span class="log-time">${ts()}</span><span class="${cls}">${esc(msg)}</span>`;
+  el.appendChild(d);el.scrollTop=el.scrollHeight;while(el.children.length>180)el.removeChild(el.firstChild);
+}
+async function loadTasks(){
+  if(loadingTasks)return;loadingTasks=true;
+  try{const d=await fetchJson('/api/tasks',{},4000);if(d.error)return;
+    const tasks=d.tasks||[];$('task-count').textContent=tasks.length?`(${tasks.length})`:'';
+    $('tasks').innerHTML=tasks.map(t=>`<div class="task"><div>${esc(t.text)}</div><span class="task-pod">${esc(t.pod_name)}</span></div>`).join('')||'<div style="text-align:center;color:#64748b;padding:20px;font-style:italic">No tasks yet — add one →</div>';
+  }finally{loadingTasks=false}
+}
+async function addTask(){
+  const text=$('task-input').value.trim();if(!text)return;$('add-btn').disabled=true;
+  const d=await fetchJson('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})},9000);
+  if(!d.error){
+    $('task-input').value='';
+    const list=$('tasks');
+    if(list.innerHTML.includes('No tasks yet')) list.innerHTML='';
+    const el=document.createElement('div');
+    el.className='task';
+    el.innerHTML=`<div>${esc(d.text)}</div><span class="task-pod">${esc(d.pod_name)}</span>`;
+    list.prepend(el);
+    log(`Task added via ${d.pod_name}`,'log-ok');
+    setTimeout(()=>{loadTasks()},500);
+  } else {
+    log(`Add task failed: ${d.error}`,'log-err');
+    setTimeout(()=>{loadTasks()},500);
+  }
+  $('add-btn').disabled=false;$('task-input').focus();
+}
+function markDying(name){dyingPods.set(name,Date.now()+2600)}
+function renderPods(podList){
+  const pl=$('pods');const incoming=new Map(podList.map(p=>[p.name,p]));const now=Date.now();
+  for(const name of lastPods){if(!incoming.has(name)&&!dyingPods.has(name)){markDying(name);log(`💥 Pod ${name} disappeared`,'log-err')}}
+  for(const name of incoming.keys()){
+    if(lastPods.size>0&&!lastPods.has(name)&&!newPods.has(name)){
+      newPods.add(name);const pv=incoming.get(name).version||'';log(`🆕 New pod created: ${name}${pv?' ('+pv+')':''}`,'log-new');
+      setTimeout(()=>newPods.delete(name),5000);
+    }
+  }
+  lastPods=new Set(incoming.keys());
+  let html='';
+  for(const [name,until] of dyingPods){if(until<now){dyingPods.delete(name);continue}
+    html+=`<div class="pod-box dying"><div class="pod-name">${esc(name)}</div><div class="pod-cpu" style="color:#ef4444">KILLED</div></div>`}
+  for(const p of podList){
+    if(dyingPods.has(p.name))continue;
+    const hits=liveHits[p.name]||0;const busy=p.cpu_m>50||hits>0;const isNew=newPods.has(p.name);
+    const roleCls=(p.role==='canary')?' canary':'';const cls=(isNew?'new ':(busy?'busy ':'healthy '))+roleCls;
+    html+=`<div class="pod-box ${cls}" data-pod="${esc(p.name)}">
+      <div class="pod-name">${isNew?'🆕 ':''}${p.role==='canary'?'🕊️ ':''}${esc(p.name)}<span class="pod-ver">${esc(p.version||'?')}</span></div>
+      <div class="pod-cpu">${p.cpu_m}m${hits?` · ⚡${hits}`:''}</div>
+      <div style="color:#94a3b8;font-size:10px">${p.mem_mb}Mi</div></div>`;
+  }
+  pl.innerHTML=html;
+}
+
+let canaryHealthTimer=null,canaryWeightSince=0,canaryHealth={v6:0,v7:0,err:0},canarySeenV7=false;
+function updateCanaryButtons(d){
+  const c=(d&&d.canary)||{active:false,weight:0,pods:0};
+  $('canary-start-btn').disabled = c.active || rolling;
+  $('canary-weight-btn').disabled = !c.active || c.weight>=20 || rolling;
+  $('canary-abort-btn').disabled = !c.active || rolling;
+  const soakOk = c.active && c.weight>=20 && (Date.now()-canaryWeightSince>15000) && canaryHealth.err===0;
+  $('canary-promote-btn').disabled = !soakOk || rolling;
+  $('deploy-btn').disabled = rolling || c.active;
+  $('rollback-btn').disabled = rolling || c.active;
+  $('canary-hint').textContent = c.active ? `Canary v7 active at ${c.weight}% — health: ${canaryHealth.v7} v7 / ${canaryHealth.v6} v6 / ${canaryHealth.err} errors. Promote unlocks after 15s at 20%.` : 'Canary sends 10% → 20% of /api traffic to a v7 pod while stable stays on v6. Promote rolls main deployment to v7, then removes the canary.';
+}
+async function canaryStart(){
+  if(!confirm('Start canary: 1 v7 pod + 10% ingress traffic. Stable v6 continues serving 90%. Continue?'))return;
+  $('canary-start-btn').disabled=true;
+  const d=await fetchJson('/api/canary/start?weight=10',{method:'POST'},8000);
+  if(d.error){log('🕊️ Canary start failed: '+d.error,'log-err');$('canary-start-btn').disabled=false;return}
+  log('🕊️ Canary v7 started at 10% traffic (1 pod)','log-ok');
+  canaryHealth={v6:0,v7:0,err:0};canarySeenV7=false;canaryWeightSince=Date.now();
+  if(canaryHealthTimer)clearInterval(canaryHealthTimer);
+  canaryHealthTimer=setInterval(async()=>{
+    const h=await fetchJson('/api/health',{},1200);
+    if(h.error||!h.ok){canaryHealth.err++}
+    else if(h.version==='v7'){canaryHealth.v7++;canarySeenV7=true}
+    else {canaryHealth.v6++}
+  },300);
+  schedulePoll(100);
+}
+async function canaryWeight(){
+  $('canary-weight-btn').disabled=true;
+  const d=await fetchJson('/api/canary/weight?w=20',{method:'POST'},5000);
+  if(d.error){log('⚖️ Weight update failed: '+d.error,'log-err');return}
+  canaryWeightSince=Date.now();
+  log('⚖️ Canary weight → 20%','log-warn');
+  schedulePoll(100);
+}
+async function canaryAbort(){
+  if(!confirm('Abort canary: delete canary pod + ingress. Stable v6 unaffected.'))return;
+  $('canary-abort-btn').disabled=true;
+  const d=await fetchJson('/api/canary/abort',{method:'POST'},9000);
+  if(d.error){log('🛑 Abort failed: '+d.error,'log-err');return}
+  log('🛑 Canary aborted — stable v6 unaffected','log-ok');
+  if(canaryHealthTimer){clearInterval(canaryHealthTimer);canaryHealthTimer=null}
+  schedulePoll(100);
+}
+async function canaryPromote(){
+  if(!confirm('Promote v7: main deployment rolls v6 → v7 (zero downtime), canary removed. Continue?'))return;
+  $('canary-promote-btn').disabled=true;
+  const d=await fetchJson('/api/canary/promote',{method:'POST'},9000);
+  if(d.error){log('🚀 Promote failed: '+d.error,'log-err');return}
+  log('🚀 Promoting canary: rolling main deployment to v7','log-warn');
+  if(canaryHealthTimer){clearInterval(canaryHealthTimer);canaryHealthTimer=null}
+  rolling=true;rollingTarget='v7';rollHealth={ok:0,err:0};rollStart=Date.now();
+  $('deploy-btn').disabled=true;$('rollback-btn').disabled=true;
+  rollHealthTimer=setInterval(async()=>{const h=await fetchJson('/api/health',{},1200);if(!h.error)rollHealth.ok++;else rollHealth.err++},250);
+  rollSummaryTimer=setInterval(()=>{if(rolling)log(`🔄 Rolling v7: health ${rollHealth.ok} ok / ${rollHealth.err} errors · pods ${currentPods.map(p=>p.version).join(',')}`,'log-info')},2000);
+  schedulePoll(100);
+}
+function updateBanner(d){
+  const b=$('banner');const actual=(d.stable_count!==undefined?d.stable_count:d.pod_count),desired=d.hpa.desired,cpu=d.avg_cpu_m;
+  if(d.canary&&d.canary.active&&!rolling){b.className='banner up';b.textContent=`🕊️ Canary v7 at ${d.canary.weight}% traffic (stable ${actual} + canary ${d.canary.pods})`}
+  else if(rolling){b.className='banner up';b.textContent=`🚀 Rolling update to ${rollingTarget} — health requests: ${rollHealth.ok} ok / ${rollHealth.err} failed`}
+  else if(spikeRunning){b.className='banner up';b.textContent=`🔥 Traffic spike active (CPU ${cpu}m). Spreading load across ${actual} servers. Autoscaler: ${actual} → ${desired}`}
+  else if(desired>actual){b.className='banner up';b.textContent=`⏳ Scaling up: ${actual} running, ${desired} desired…`}
+  else if(desired<actual){b.className='banner down';b.textContent=`📉 Traffic low (CPU ${cpu}m). Scaling down: ${actual} → ${desired} servers`}
+  else if(actual>d.hpa.min&&cpu<50){b.className='banner down';b.textContent=`📉 Traffic low (CPU ${cpu}m). Stabilization before scale-down (${actual} pods)…`}
+  else{b.className='banner idle';b.textContent=`🟢 Normal operation: ${actual} servers. Serving ${d.serving_version||''}, desired ${d.desired_version||''}. Avg CPU ${cpu}m`}
+}
+async function pollMetrics(){
+  if(polling)return;polling=true;
+  try{
+    const d=await fetchJson('/api/metrics',{},1800);if(d.error)return;
+    currentMetrics=d;currentPods=d.pods||[];
+    const sc=(d.stable_count!==undefined?d.stable_count:d.pod_count);
+    const cc=(d.canary&&d.canary.pods)?d.canary.pods:0;
+    $('m-pods').textContent=`${sc}/${d.hpa.max}${cc?' +'+cc+' canary':''}`;
+    $('m-cpu').textContent=`${d.avg_cpu_m}m`;
+    $('m-mem').textContent=`${d.avg_mem_mb}Mi`;
+    $('m-target').textContent=`>50m`;
+    $('ver-badge').textContent=`Serving: ${d.serving_version||'?'} · Desired: ${d.desired_version||'?'}${d.canary&&d.canary.active?' · Canary v7 @'+d.canary.weight+'%':''}`;
+    updateCanaryButtons(d);
+    if(lastHpa){
+      if(d.hpa.desired>lastHpa.desired)log(`📈 Autoscaler: desired ${lastHpa.desired} → ${d.hpa.desired} (CPU ${d.avg_cpu_m}m)`,'log-warn');
+      else if(d.hpa.desired<lastHpa.desired)log(`📉 Autoscaler: desired ${lastHpa.desired} → ${d.hpa.desired} (CPU ${d.avg_cpu_m}m)`,'log-info');
+    }
+    lastHpa={...d.hpa};
+    updateBanner(d);renderPods(currentPods);
+    if(rolling){
+      const allMatch=currentPods.length>0 && currentPods.every(p=>p.version===rollingTarget);
+      if(allMatch) finishRoll(true);
+      if(Date.now()-rollStart>180000) finishRoll(false);
+    }
+  }finally{polling=false}
+}
+function schedulePoll(delay=150){if(pendingPoll)return;pendingPoll=setTimeout(()=>{pendingPoll=null;pollMetrics()},delay)}
+async function floodWorker(){
+  while(spikeRunning){
+    const d=await fetchJson('/api/burn?seconds=1',{},1500);if(!spikeRunning)break;
+    if(!d.error){spikeReqCount++;liveHits[d.pod]=(liveHits[d.pod]||0)+1;
+      if(!spikeSeenPods.has(d.pod)){spikeSeenPods.add(d.pod);log(`⚡ Load landed on ${d.pod} (load spreading)`,'log-warn')}
+      const el=document.querySelector(`.pod-box[data-pod="${CSS.escape(d.pod)}"]`);
+      if(el){el.classList.add('hit');setTimeout(()=>el.classList.remove('hit'),350)}
+      renderPods(currentPods);schedulePoll(120);
+    }
+    await new Promise(r=>setTimeout(r,700));
+  }
+}
+function startSpike(){
+  if(spikeRunning)return;spikeRunning=true;spikeSeenPods=new Set();spikeReqCount=0;Object.keys(liveHits).forEach(k=>delete liveHits[k]);
+  $('start-btn').disabled=true;$('stop-btn').disabled=false;
+  log('🔥 Traffic spike STARTED — 4 continuous load workers (1s CPU bursts)','log-warn');
+  for(let i=0;i<4;i++)floodWorker();
+  spikeSummaryTimer=setInterval(()=>{if(!spikeRunning)return;log(`⚡ Spike active: ${spikeReqCount} burns sent across ${spikeSeenPods.size} pods`,'log-info')},4000);
+  schedulePoll(100);
+}
+function stopSpike(){
+  if(!spikeRunning)return;spikeRunning=false;$('start-btn').disabled=false;$('stop-btn').disabled=true;clearInterval(spikeSummaryTimer);
+  Object.keys(liveHits).forEach(k=>delete liveHits[k]);log('⏹ Traffic spike STOPPED manually. Watching HPA scale down…','log-ok');schedulePoll(100);
+}
+async function triggerRolling(target){
+  if(rolling)return;
+  rolling=true;rollingTarget=target;rollHealth={ok:0,err:0};rollStart=Date.now();
+  $('deploy-btn').disabled=true;$('rollback-btn').disabled=true;
+  const d=await fetchJson(`/api/deploy?version=${target}`,{},4000);
+  if(d.error){log(`🚀 Deploy ${target} failed: ${d.error}`,'log-err');rolling=false;$('deploy-btn').disabled=false;$('rollback-btn').disabled=false;return}
+  log(`🚀 Rolling update to ${target} requested (patch sent by ${d.served_by})`,'log-warn');
+  rollHealthTimer=setInterval(async()=>{const h=await fetchJson('/api/health',{},1200);if(!h.error)rollHealth.ok++;else rollHealth.err++},250);
+  rollSummaryTimer=setInterval(()=>{if(rolling)log(`🔄 Rolling ${target}: health ${rollHealth.ok} ok / ${rollHealth.err} errors · pods ${currentPods.map(p=>p.version).join(',')}`,'log-info')},2000);
+  schedulePoll(100);
+}
+function finishRoll(success){
+  if(!rolling)return;const target=rollingTarget;rolling=false;rollingTarget=null;
+  clearInterval(rollHealthTimer);clearInterval(rollSummaryTimer);
+  $('deploy-btn').disabled=false;$('rollback-btn').disabled=false;
+  log(success?`✅ Rolling update to ${target} complete — ${rollHealth.ok} health checks OK, ${rollHealth.err} errors`:`⚠️ Rolling update to ${target} timed out (health ${rollHealth.ok} ok / ${rollHealth.err} err)`, success?'log-ok':'log-err');
+}
+async function killPod(){
+  if(!confirm('Kill the pod handling requests? Kubernetes will restart it in ~5s. Tasks stay in Postgres.'))return;
+  $('kill-btn').disabled=true;log('💥 Sending delete request to a pod…','log-err');
+  try{const ctrl=new AbortController();const r=await fetch('/api/panic',{signal:ctrl.signal});let name=(await r.text()).trim();if(name.includes('<')) name='pod (killed)';markDying(name);
+    log(`Pod ${name} deleted. Waiting for Kubernetes self-heal…`,'log-err');renderPods(currentPods);schedulePoll(200);
+  }catch(e){log('Pod deleted (expected — connection lost)','log-err')}
+  setTimeout(async()=>{await loadTasks();await pollMetrics();log('✅ Self-healing complete. Same data, new pod.','log-ok');$('kill-btn').disabled=false},5000);
+}
+async function clearTasks(){
+  if(!confirm('Delete all tasks? This empties the Postgres table.'))return;
+  $('clear-btn').disabled=true;
+  const d=await fetchJson('/api/tasks',{method:'DELETE'},9000);
+  if(!d.error){log('🗑️ All tasks cleared','log-ok');await loadTasks()}else log('Clear failed: '+d.error,'log-err');
+  $('clear-btn').disabled=false;
+}
+$('clear-btn').onclick=clearTasks;
+$('add-btn').onclick=addTask;$('task-input').onkeydown=e=>{if(e.key==='Enter')addTask()};
+$('start-btn').onclick=startSpike;$('stop-btn').onclick=stopSpike;$('kill-btn').onclick=killPod;
+$('deploy-btn').onclick=()=>confirm('Rolling update all API pods to v7? maxUnavailable=0 so traffic stays up.')&&triggerRolling('v7');
+$('rollback-btn').onclick=()=>confirm('Rolling back API pods to v6?')&&triggerRolling('v6');
+$('canary-start-btn').onclick=canaryStart;$('canary-weight-btn').onclick=canaryWeight;$('canary-abort-btn').onclick=canaryAbort;$('canary-promote-btn').onclick=canaryPromote;
+log('🚀 TaskPilot dashboard ready. Polling every 1s.','log-ok');
+loadTasks();pollMetrics();setInterval(loadTasks,5000);setInterval(pollMetrics,1000);
+</script></body></html>

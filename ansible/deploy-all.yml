@@ -1,0 +1,176 @@
+---
+- name: TaskPilot — one-command full platform deploy
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    kind_cluster: devops
+    kind_node: devops-control-plane
+    taskpilot_dir: /home/vagrant/taskpilot
+
+  tasks:
+    - name: Ensure kind cluster exists
+      ansible.builtin.shell: |
+        set -e
+        if ! kind get clusters | grep -qx {{ kind_cluster }}; then
+          cat <<'KEOF' | kind create cluster --name {{ kind_cluster }} --config -
+        kind: Cluster
+        apiVersion: kind.x-k8s.io/v1alpha4
+        nodes:
+          - role: control-plane
+            extraPortMappings:
+              - containerPort: 80
+                hostPort: 80
+              - containerPort: 443
+                hostPort: 443
+        KEOF
+        fi
+      changed_when: false
+
+    - name: Wait for node Ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=180s
+      changed_when: false
+
+    - name: Build taskpilot-api v6 and v7 images
+      ansible.builtin.shell: |
+        set -e
+        cd {{ taskpilot_dir }}/api
+        docker build --build-arg APP_VERSION=v6 -t taskpilot-api:v6 .
+        docker build --build-arg APP_VERSION=v7 -t taskpilot-api:v7 .
+      changed_when: false
+
+    - name: Pull base images (amd64)
+      ansible.builtin.shell: |
+        set -e
+        docker pull --platform linux/amd64 postgres:15-alpine
+        docker pull --platform linux/amd64 nginx:alpine
+        docker pull --platform linux/amd64 registry.k8s.io/metrics-server/metrics-server:v0.7.2
+      changed_when: false
+
+    - name: Load images into kind node (skip if already present)
+      ansible.builtin.shell: |
+        set -e
+        for img in \
+          taskpilot-api:v6 \
+          taskpilot-api:v7 \
+          postgres:15-alpine \
+          nginx:alpine \
+          registry.k8s.io/metrics-server/metrics-server:v0.7.2; do
+          if docker exec {{ kind_node }} ctr -n k8s.io images ls | grep -q "$img"; then
+            echo "SKIP already loaded: $img"
+            continue
+          fi
+          fname=$(echo "$img" | tr '/:' '__')
+          docker save --platform linux/amd64 "$img" -o /tmp/${fname}.tar
+          docker cp /tmp/${fname}.tar {{ kind_node }}:/root/${fname}.tar
+          docker exec {{ kind_node }} ctr -n k8s.io images import --platform linux/amd64 /root/${fname}.tar
+          docker exec {{ kind_node }} rm /root/${fname}.tar
+          rm -f /tmp/${fname}.tar
+        done
+      changed_when: false
+
+    - name: Pre-pull and load ingress-nginx controller image (skip if installed)
+      ansible.builtin.shell: |
+        set -e
+        if helm status ingress-nginx -n ingress-nginx >/dev/null 2>&1; then
+          echo "SKIP: ingress-nginx already installed"
+          exit 0
+        fi
+        helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx >/dev/null 2>&1 || true
+        helm repo update >/dev/null
+        IMG=$(helm template ingress-nginx ingress-nginx/ingress-nginx \
+          --namespace ingress-nginx \
+          --set controller.hostPort.enabled=true \
+          --set controller.service.type=ClusterIP \
+          --set controller.admissionWebhooks.enabled=false \
+          | grep 'image:' | head -1 | awk '{print $2}' | tr -d '"')
+        echo "Ingress image: $IMG"
+        docker pull --platform linux/amd64 "$IMG"
+        F=$(echo "$IMG" | tr '/:' '__')
+        docker save --platform linux/amd64 "$IMG" -o /tmp/${F}.tar
+        docker cp /tmp/${F}.tar {{ kind_node }}:/root/${F}.tar
+        docker exec {{ kind_node }} ctr -n k8s.io images import --platform linux/amd64 /root/${F}.tar
+        docker exec {{ kind_node }} rm /root/${F}.tar
+        rm -f /tmp/${F}.tar
+      changed_when: false
+
+    - name: Add Helm repo and install ingress-nginx (lightweight)
+      ansible.builtin.shell: |
+        set -e
+        helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx >/dev/null 2>&1 || true
+        helm repo update >/dev/null
+        helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+          --namespace ingress-nginx --create-namespace \
+          --set controller.hostPort.enabled=true \
+          --set controller.service.type=ClusterIP \
+          --set controller.admissionWebhooks.enabled=false \
+          --set controller.workerProcesses=1 \
+          --set controller.resources.requests.cpu=50m \
+          --set controller.resources.requests.memory=64Mi \
+          --set controller.resources.limits.cpu=200m \
+          --set controller.resources.limits.memory=128Mi
+        kubectl wait --namespace ingress-nginx --for=condition=ready pod --selector=app.kubernetes.io/component=controller --timeout=180s
+      changed_when: false
+
+    - name: Install metrics-server with correct image and args
+      ansible.builtin.shell: |
+        set -e
+        kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+        kubectl -n kube-system set image deployment/metrics-server metrics-server=registry.k8s.io/metrics-server/metrics-server:v0.7.2
+        kubectl -n kube-system patch deployment metrics-server --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/args","value":["--cert-dir=/tmp","--secure-port=10250","--kubelet-insecure-tls","--kubelet-preferred-address-types=InternalIP","--metric-resolution=15s"]}]'
+        kubectl -n kube-system rollout status deployment/metrics-server --timeout=180s
+      changed_when: false
+
+    - name: Apply secret and RBAC
+      ansible.builtin.shell: |
+        set -e
+        kubectl apply -f {{ taskpilot_dir }}/k8s/secret.yaml
+        kubectl apply -f {{ taskpilot_dir }}/k8s/rbac.yaml
+      changed_when: false
+
+    - name: Apply Postgres and wait Ready
+      ansible.builtin.shell: |
+        set -e
+        kubectl apply -f {{ taskpilot_dir }}/k8s/postgres.yaml
+        kubectl wait --for=condition=Ready pod -l app=postgres --timeout=240s
+      changed_when: false
+
+    - name: Apply API and wait rollout
+      ansible.builtin.shell: |
+        set -e
+        kubectl apply -f {{ taskpilot_dir }}/k8s/api.yaml
+        kubectl rollout status deployment/api --timeout=180s
+      changed_when: false
+
+    - name: Create landing ConfigMap and apply frontend
+      ansible.builtin.shell: |
+        set -e
+        kubectl create configmap landing-html \
+          --from-file=index.html={{ taskpilot_dir }}/frontend/index.html \
+          --dry-run=client -o yaml | kubectl apply -f -
+        kubectl apply -f {{ taskpilot_dir }}/k8s/frontend.yaml
+        kubectl wait --for=condition=Ready pod -l app=landing --timeout=120s
+      changed_when: false
+
+    - name: Apply ingress, HPA, PDB, and NetworkPolicies
+      ansible.builtin.shell: |
+        set -e
+        kubectl apply -f {{ taskpilot_dir }}/k8s/ingress.yaml
+        kubectl apply -f {{ taskpilot_dir }}/k8s/hpa.yaml
+        kubectl apply -f {{ taskpilot_dir }}/k8s/pdb.yaml
+        kubectl apply -f {{ taskpilot_dir }}/k8s/netpol.yaml
+      changed_when: false
+
+    - name: Final status
+      ansible.builtin.shell: |
+        kubectl get pods -l 'app in (postgres,api,landing)'
+        kubectl get hpa
+        kubectl get pdb
+        kubectl get netpol
+      register: final_out
+      changed_when: false
+
+    - name: Print final status
+      ansible.builtin.debug:
+        msg: "{{ final_out.stdout_lines }}"
