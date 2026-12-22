@@ -2,7 +2,7 @@
 
 A reproducible 3-tier application (Flask API + Postgres + nginx frontend) running on a **kind** Kubernetes cluster inside a Rocky Linux VM — provisioned end-to-end by one Ansible playbook. Everything is demoable live in the browser through a 1-second-polling dashboard that reads real cluster state via the Kubernetes API.
 
-![Baseline](docs/screenshots/01-baseline.png)
+![Baseline](screenshots/01-baseline.png)
 
 ## 📹 Demo video
 
@@ -80,41 +80,41 @@ The playbook is idempotent — re-running it skips steps that are already done.
 
 Add `Buy milk` and `Ship report` — each task shows the pod that served it. Two pods, one database.
 
-![Load balancing](docs/screenshots/02-tasks-loadbalancing.png)
+![Load balancing](screenshots/02-tasks-loadbalancing.png)
 
 ### 2. Self-healing
 
 Click **💥 Kill One Pod** → pod disappears → new pod in ~5s → tasks intact.
 
-![Self-healing](docs/screenshots/03-self-healing.png)
+![Self-healing](screenshots/03-self-healing.png)
 
 ### 3. Autoscaling (HPA)
 
 Click **🔥 Start Traffic Spike** → 4 workers send 1s CPU bursts → HPA scales 2→5 on 50% CPU target → **⏹ Stop Traffic** → scale-down after 60s stabilization window.
 
-![HPA scale-up](docs/screenshots/04-hpa-scaleup.png)
+![HPA scale-up](screenshots/04-hpa-scaleup.png)
 
 ### 4. Canary 10% → 20%
 
 Click **🕊️ Start Canary v7 (10%)** → 1× v7 pod + canary ingress added → ~10% of `/api` traffic goes to v7 → **📈 Bump to 20%** → promote button unlocks after 15s soak with 0 errors → **✅ Promote v7** rolls main deployment to v7 and removes canary.
 
-![Canary 10%](docs/screenshots/06-canary-10.png)
+![Canary 10%](screenshots/06-canary-10.png)
 
-![Canary 20%](docs/screenshots/07-canary-20.png)
+![Canary 20%](screenshots/07-canary-20.png)
 
 ### 5. Rolling update
 
 Promote canary (or click **🚀 Deploy v7 (rolling)**) → pods roll one at a time with `maxSurge:1 maxUnavailable:0` → hundreds of health checks, 0 errors.
 
-![Rolling update](docs/screenshots/08-rolling-promote.png)
+![Rolling update](screenshots/08-rolling-promote.png)
 
-![Rolling complete](docs/screenshots/09-rolling-complete.png)
+![Rolling complete](screenshots/09-rolling-complete.png)
 
 ### 6. Rollback
 
 Click **↩️ Rollback to v6** → same rolling machinery in reverse.
 
-![Rollback](docs/screenshots/10-rollback.png)
+![Rollback](screenshots/10-rollback.png)
 
 ### 7. Security proofs (terminal)
 
@@ -131,19 +131,19 @@ kubectl exec nettest -- sh -c 'nc -z -w 2 postgres 5432 && echo ALLOWED || echo 
 # both print BLOCKED
 ```
 
-![NetPol blocked](docs/screenshots/13-netpol-blocked.png)
+![NetPol blocked](screenshots/13-netpol-blocked.png)
 
 ### 8. Secrets wiring
 
 DB credentials live in a Kubernetes Secret, mounted via `secretKeyRef` on both Postgres and API pods.
 
-![Secret wiring](docs/screenshots/14-secret.png)
+![Secret wiring](screenshots/14-secret.png)
 
 ### 9. One-command rebuild
 
 From a clean VM, `ansible-playbook ansible/deploy-all.yml` creates the whole platform.
 
-![Ansible playbook](docs/screenshots/15-ansible-playbook.png)
+![Ansible playbook](screenshots/15-ansible-playbook.png)
 
 ## Known constraints
 
@@ -162,7 +162,7 @@ From a clean VM, `ansible-playbook ansible/deploy-all.yml` creates the whole pla
 - GitHub Actions CI → GHCR → ArgoCD auto-deploy on push
 - Multi-namespace tenants with ResourceQuota + LimitRange
 
-Full detail in [`docs/what-id-do-at-10x.md`](docs/what-id-do-at-10x.md).
+Full detail in [`what-id-do-at-10x.md`](what-id-do-at-10x.md).
 
 ## Tech stack
 
